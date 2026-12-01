@@ -12,6 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        /* Impostazioni base, tema scuro e safe-area per iOS */
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: #090d16;
@@ -30,10 +31,13 @@
         /* Stile slider personalizzato per modalità simulazione */
         input[type=range] {
             -webkit-appearance: none;
+            appearance: none;
             background: transparent;
         }
+
         input[type=range]::-webkit-slider-thumb {
             -webkit-appearance: none;
+            appearance: none;
             height: 22px;
             width: 22px;
             border-radius: 50%;
@@ -42,6 +46,7 @@
             margin-top: -8px;
             box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
         }
+
         input[type=range]::-webkit-slider-runnable-track {
             width: 100%;
             height: 6px;
@@ -99,10 +104,10 @@
         </button>
     </div>
 
-    <!-- Vista Principale: Sagoma Camper + 4 Ruote -->
-    <main class="my-auto py-2">
+    <!-- Vista Principale: Sagoma Camper + 4 Ruote + Guida Pratica -->
+    <main class="my-auto py-2 space-y-3">
         <div class="relative bg-slate-900/70 border border-slate-800/90 rounded-3xl p-4 shadow-2xl">
-            
+
             <!-- Etichetta Direzione Muso -->
             <div class="text-center mb-3">
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/90 text-[11px] font-semibold tracking-wider uppercase text-slate-300 border border-slate-700/60">
@@ -112,12 +117,12 @@
 
             <!-- Griglia 2x2 Ruote + Sagoma Centrale -->
             <div class="relative grid grid-cols-2 gap-x-4 gap-y-5 items-center">
-                
+
                 <!-- Sagoma Stilizzata Camper Sullo Sfondo -->
                 <div class="pointer-events-none absolute inset-x-14 inset-y-2 rounded-[2rem] border-2 border-slate-700/60 bg-slate-800/30 flex flex-col items-center justify-between py-3">
                     <!-- Parabrezza -->
                     <div class="w-3/4 h-5 rounded-t-xl border-t-2 border-x-2 border-slate-600/50 bg-slate-700/20"></div>
-                    
+
                     <!-- Livella a Bolla Circolare Centrale -->
                     <div class="relative w-24 h-24 rounded-full border-2 border-slate-600/70 bg-slate-950/80 flex items-center justify-center shadow-inner">
                         <!-- Croce di riferimento -->
@@ -135,50 +140,66 @@
 
                 <!-- ANTERIORE SINISTRA (FL) -->
                 <div id="card-fl" class="relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 transition-all">
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="flex items-center justify-between gap-1 mb-1">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ant. Sx</span>
-                        <span id="badge-fl" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="max-tag-fl" class="hidden text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40">MAX</span>
+                            <span id="badge-fl" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                        </div>
                     </div>
                     <div id="cm-fl" class="text-2xl font-extrabold text-white tracking-tight">0,0 <span class="text-xs font-medium text-slate-400">cm</span></div>
                     <div id="step-fl" class="mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
                         A terra
                     </div>
+                    <div id="res-fl" class="hidden mt-1 text-[10px] font-mono text-slate-400"></div>
                 </div>
 
                 <!-- ANTERIORE DESTRA (FR) -->
                 <div id="card-fr" class="relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 text-right transition-all">
-                    <div class="flex items-center justify-between mb-1">
-                        <span id="badge-fr" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                        <div class="flex items-center gap-1.5">
+                            <span id="badge-fr" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                            <span id="max-tag-fr" class="hidden text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40">MAX</span>
+                        </div>
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ant. Dx</span>
                     </div>
                     <div id="cm-fr" class="text-2xl font-extrabold text-white tracking-tight">0,0 <span class="text-xs font-medium text-slate-400">cm</span></div>
                     <div id="step-fr" class="mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
                         A terra
                     </div>
+                    <div id="res-fr" class="hidden mt-1 text-[10px] font-mono text-slate-400"></div>
                 </div>
 
                 <!-- POSTERIORE SINISTRA (RL) -->
                 <div id="card-rl" class="relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 transition-all">
-                    <div class="flex items-center justify-between mb-1">
+                    <div class="flex items-center justify-between gap-1 mb-1">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Post. Sx</span>
-                        <span id="badge-rl" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="max-tag-rl" class="hidden text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40">MAX</span>
+                            <span id="badge-rl" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                        </div>
                     </div>
                     <div id="cm-rl" class="text-2xl font-extrabold text-white tracking-tight">0,0 <span class="text-xs font-medium text-slate-400">cm</span></div>
                     <div id="step-rl" class="mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
                         A terra
                     </div>
+                    <div id="res-rl" class="hidden mt-1 text-[10px] font-mono text-slate-400"></div>
                 </div>
 
                 <!-- POSTERIORE DESTRA (RR) -->
                 <div id="card-rr" class="relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 text-right transition-all">
-                    <div class="flex items-center justify-between mb-1">
-                        <span id="badge-rr" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                        <div class="flex items-center gap-1.5">
+                            <span id="badge-rr" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                            <span id="max-tag-rr" class="hidden text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40">MAX</span>
+                        </div>
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Post. Dx</span>
                     </div>
                     <div id="cm-rr" class="text-2xl font-extrabold text-white tracking-tight">0,0 <span class="text-xs font-medium text-slate-400">cm</span></div>
                     <div id="step-rr" class="mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
                         A terra
                     </div>
+                    <div id="res-rr" class="hidden mt-1 text-[10px] font-mono text-slate-400"></div>
                 </div>
 
             </div>
@@ -188,6 +209,31 @@
                 Appoggia l'iPhone di piatto con il lato superiore rivolto verso il muso.
             </p>
         </div>
+
+        <!-- Pannello Guida Pratica Cunei & Pendenza -->
+        <section id="guidance-panel" class="rounded-3xl bg-slate-900/75 border border-slate-800/90 p-3.5 space-y-2.5 shadow-xl">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Guida Pratica Cunei</span>
+                <span id="slope-type-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    In bolla
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div class="rounded-xl bg-slate-950/80 border border-slate-800/80 px-3 py-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Delta Trasversale (Sx/Dx)</div>
+                    <div id="delta-lateral" class="text-sm font-bold font-mono text-slate-100 mt-0.5">0,0 cm</div>
+                </div>
+                <div class="rounded-xl bg-slate-950/80 border border-slate-800/80 px-3 py-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Delta Longitudinale (Ant/Post)</div>
+                    <div id="delta-longitudinal" class="text-sm font-bold font-mono text-slate-100 mt-0.5">0,0 cm</div>
+                </div>
+            </div>
+
+            <div id="guidance-advice-box" class="rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3 py-2.5 text-xs text-slate-300 leading-relaxed">
+                Rialzo massimo entro 2,0 cm: assetto già adeguato senza necessità di cunei.
+            </div>
+        </section>
     </main>
 
     <!-- Controlli Calibrazione & Modalità Test -->
@@ -296,10 +342,11 @@
         };
 
         // Parametri stabilizzazione sensori e soglie cunei Thule (4,4 · 7,8 · 11,2 cm)
-        const ALPHA = 0.10;         // Fattore di smorzamento filtro passa-basso
-        const CALIB_TARGET = 20;    // Numero di campioni per la media di calibrazione
-        const DEADBAND_CM = 0.4;    // Zona morta (cm): sotto questo valore considera 0,0 cm
-        const HYSTERESIS_CM = 0.3;  // Isteresi (cm) per evitare cambi gradino continui
+        const ALPHA = 0.10;             // Fattore di smorzamento filtro passa-basso
+        const CALIB_TARGET = 20;        // Numero di campioni per la media di calibrazione
+        const DEADBAND_CM = 0.4;        // Zona morta (cm): sotto questo valore considera 0,0 cm
+        const HYSTERESIS_CM = 0.3;      // Isteresi (cm) per evitare cambi gradino continui
+        const LEVEL_TOLERANCE_CM = 2.0; // Soglia massima (cm) per considerare il camper "IN BOLLA"
 
         // Riferimenti DOM
         const els = {
@@ -312,6 +359,10 @@
             readoutPitch: document.getElementById('readout-pitch'),
             readoutRoll: document.getElementById('readout-roll'),
             bubbleDot: document.getElementById('bubble-dot'),
+            slopeTypeBadge: document.getElementById('slope-type-badge'),
+            deltaLateral: document.getElementById('delta-lateral'),
+            deltaLongitudinal: document.getElementById('delta-longitudinal'),
+            guidanceAdviceBox: document.getElementById('guidance-advice-box'),
             btnCalibrate: document.getElementById('btn-calibrate'),
             btnResetZero: document.getElementById('btn-reset-zero'),
             toggleSim: document.getElementById('toggle-sim'),
@@ -331,6 +382,16 @@
 
         const calibrateDefaultHtml = els.btnCalibrate.innerHTML;
 
+        /**
+         * Formatta un valore numerico in centimetri con virgola italiana
+         */
+        function formatCm(val) {
+            return `${Number(val || 0).toFixed(1).replace('.', ',')} cm`;
+        }
+
+        /**
+         * Aggiorna lo stato visivo del pulsante di calibrazione durante la media
+         */
         function setCalibrateButtonBusy(busy) {
             els.btnCalibrate.disabled = busy;
             if (busy) {
@@ -397,19 +458,19 @@
         }
 
         /**
-         * Determina il gradino Thule consigliato con isteresi per evitare cambi continui
+         * Determina il gradino Thule consigliato con isteresi e calcola l'errore residuo
          */
         function getThuleRecommendation(wheel, cm) {
             if (cm <= DEADBAND_CM) {
                 state.wheelSteps[wheel] = 0;
-                return { label: "A terra", level: 0 };
+                return { label: "A terra", level: 0, stepHeight: 0, residualCm: 0 };
             }
 
             const thresholds = [
-                { level: 1, label: "1° gradino (4,4 cm)",  enterAt: 1.5,  exitBelow: 1.5 - HYSTERESIS_CM },
-                { level: 2, label: "2° gradino (7,8 cm)",  enterAt: 6.1,  exitBelow: 6.1 - HYSTERESIS_CM },
-                { level: 3, label: "3° gradino (11,2 cm)", enterAt: 9.5,  exitBelow: 9.5 - HYSTERESIS_CM },
-                { level: 4, label: "Oltre 11,2 cm",        enterAt: 12.9, exitBelow: 12.9 - HYSTERESIS_CM }
+                { level: 1, label: "1° gradino (4,4 cm)",  stepHeight: 4.4,  enterAt: 1.5,  exitBelow: 1.5 - HYSTERESIS_CM },
+                { level: 2, label: "2° gradino (7,8 cm)",  stepHeight: 7.8,  enterAt: 6.1,  exitBelow: 6.1 - HYSTERESIS_CM },
+                { level: 3, label: "3° gradino (11,2 cm)", stepHeight: 11.2, enterAt: 9.5,  exitBelow: 9.5 - HYSTERESIS_CM },
+                { level: 4, label: "Oltre 11,2 cm",        stepHeight: null, enterAt: 12.9, exitBelow: 12.9 - HYSTERESIS_CM }
             ];
 
             let current = state.wheelSteps[wheel];
@@ -430,28 +491,108 @@
             }
 
             state.wheelSteps[wheel] = chosen.level;
-            return { label: chosen.label, level: chosen.level };
+            const residualCm = chosen.stepHeight !== null
+                ? Math.round(Math.abs(chosen.stepHeight - cm) * 10) / 10
+                : null;
+
+            return {
+                label: chosen.label,
+                level: chosen.level,
+                stepHeight: chosen.stepHeight,
+                residualCm
+            };
+        }
+
+        /**
+         * Aggiorna il pannello di guida pratica su diagnosi pendenza, delta assi, residuo e cunei
+         */
+        function updateGuidancePanel(lifts, recs, maxLiftNeeded, isLevel) {
+            const leftAvg = (lifts.fl + lifts.rl) / 2;
+            const rightAvg = (lifts.fr + lifts.rr) / 2;
+            const frontAvg = (lifts.fl + lifts.fr) / 2;
+            const rearAvg = (lifts.rl + lifts.rr) / 2;
+
+            const deltaLat = Math.abs(leftAvg - rightAvg);
+            const deltaLong = Math.abs(frontAvg - rearAvg);
+
+            els.deltaLateral.textContent = formatCm(deltaLat);
+            els.deltaLongitudinal.textContent = formatCm(deltaLong);
+
+            if (isLevel || maxLiftNeeded <= LEVEL_TOLERANCE_CM) {
+                els.slopeTypeBadge.className = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+                els.slopeTypeBadge.textContent = "In bolla";
+                els.guidanceAdviceBox.className = "rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3 py-2.5 text-xs text-slate-300 leading-relaxed";
+                els.guidanceAdviceBox.textContent = `Rialzo massimo entro ${formatCm(LEVEL_TOLERANCE_CM)}: assetto già adeguato senza necessità di cunei.`;
+                return;
+            }
+
+            const ratioThreshold = 0.65;
+            let slopeLabel = "Pendenza mista";
+            let badgeClass = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30";
+
+            if (deltaLat > DEADBAND_CM && deltaLong <= DEADBAND_CM * ratioThreshold) {
+                slopeLabel = "Prevalente laterale (Rollio)";
+                badgeClass = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+            } else if (deltaLong > DEADBAND_CM && deltaLat <= DEADBAND_CM * ratioThreshold) {
+                slopeLabel = "Prevalente longitudinale (Beccheggio)";
+                badgeClass = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+            } else if (deltaLat > deltaLong * 1.45) {
+                slopeLabel = "Prevalente laterale (Rollio)";
+                badgeClass = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+            } else if (deltaLong > deltaLat * 1.45) {
+                slopeLabel = "Prevalente longitudinale (Beccheggio)";
+                badgeClass = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+            }
+
+            els.slopeTypeBadge.className = badgeClass;
+            els.slopeTypeBadge.textContent = slopeLabel;
+
+            const wheelLabels = { fl: 'Ant. Sx', fr: 'Ant. Dx', rl: 'Post. Sx', rr: 'Post. Dx' };
+            const activeResiduals = ['fl', 'fr', 'rl', 'rr']
+                .filter(k => recs[k].level >= 1 && recs[k].level <= 3 && recs[k].residualCm !== null)
+                .map(k => `${wheelLabels[k]}: residuo ${formatCm(recs[k].residualCm)}`);
+
+            const residualSummary = activeResiduals.length > 0
+                ? `<div class="mt-1.5 pt-1.5 border-t border-white/10 font-mono text-[11px] text-sky-300">Errore residuo stimato — ${activeResiduals.join(' · ')}</div>`
+                : '';
+
+            const frontDiffSteps = recs.fl.level !== recs.fr.level && (recs.fl.level > 0 || recs.fr.level > 0);
+            const rearDiffSteps = recs.rl.level !== recs.rr.level && (recs.rl.level > 0 || recs.rr.level > 0);
+
+            if (frontDiffSteps || rearDiffSteps) {
+                const axisName = frontDiffSteps && rearDiffSteps
+                    ? "sia sull'asse anteriore sia su quello posteriore"
+                    : (frontDiffSteps ? "sull'asse anteriore" : "sull'asse posteriore");
+
+                const higherWheelKey = ['fl', 'fr', 'rl', 'rr'].reduce((best, key) =>
+                    lifts[key] > lifts[best] ? key : best, 'fl');
+
+                els.guidanceAdviceBox.className = "rounded-2xl bg-amber-950/35 border border-amber-500/40 px-3 py-2.5 text-xs text-amber-100 leading-relaxed";
+                els.guidanceAdviceBox.innerHTML = `<strong class="text-amber-300">Attenzione asse disallineato (${axisName}):</strong> usare due cunei a gradini diversi sullo stesso asse altera l'assetto reale e può creare torsione su telaio e cellula. Usa il gradino massimo sulla ruota più bassa (<span class="font-semibold">${wheelLabels[higherWheelKey]}: ${formatCm(lifts[higherWheelKey])}</span>), evita gradini sfalsati a caso o sposta leggermente il mezzo cercando una pendenza più uniforme.${residualSummary}`;
+            } else if (maxLiftNeeded > 11.2) {
+                els.guidanceAdviceBox.className = "rounded-2xl bg-rose-950/35 border border-rose-500/40 px-3 py-2.5 text-xs text-rose-100 leading-relaxed";
+                els.guidanceAdviceBox.innerHTML = `<strong class="text-rose-300">Dislivello oltre il 3° gradino (11,2 cm):</strong> valuta di spostare il camper in un punto meno inclinato o di usare basi d'appoggio piane e stabili sotto il cuneo.${residualSummary}`;
+            } else {
+                els.guidanceAdviceBox.className = "rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3 py-2.5 text-xs text-slate-300 leading-relaxed";
+                els.guidanceAdviceBox.innerHTML = `I gradini richiesti sulle coppie d'asse sono coerenti: posiziona i cunei partendo dalla ruota indicata come MAX, salendo con calma fino a raggiungere la bolla.${residualSummary}`;
+            }
         }
 
         /**
          * Calcola i dislivelli e aggiorna l'interfaccia grafica
          */
         function updateCalculations(pitchDeg, rollDeg) {
-            // Angoli netti dopo sottrazione dello zero calibrato
             const netPitch = pitchDeg - state.offsetPitch;
             const netRoll = rollDeg - state.offsetRoll;
 
-            // Aggiorna letture gradi
             els.readoutPitch.textContent = `${netPitch >= 0 ? '+' : ''}${netPitch.toFixed(1)}°`;
             els.readoutRoll.textContent = `${netRoll >= 0 ? '+' : ''}${netRoll.toFixed(1)}°`;
 
-            // Muove la bolla grafica centrale (max spostamento 34px)
             const maxOffsetPx = 34;
             const bx = Math.max(-maxOffsetPx, Math.min(maxOffsetPx, (netRoll / 4) * maxOffsetPx));
             const by = Math.max(-maxOffsetPx, Math.min(maxOffsetPx, (-netPitch / 4) * maxOffsetPx));
             els.bubbleDot.style.transform = `translate(${bx}px, ${by}px)`;
 
-            // Conversione in radianti
             const pitchRad = (netPitch * Math.PI) / 180;
             const rollRad = (netRoll * Math.PI) / 180;
 
@@ -466,18 +607,15 @@
             const dPitch = halfL * Math.tan(pitchRad);
             const dRoll = halfW * Math.tan(rollRad);
 
-            // Quota relativa di ciascuna ruota (più negativo = ruota più bassa da alzare)
             const relHeights = {
-                fl: +dPitch + dRoll, // Anteriore Sinistra
-                fr: +dPitch - dRoll, // Anteriore Destra
-                rl: -dPitch + dRoll, // Posteriore Sinistra
-                rr: -dPitch - dRoll  // Posteriore Destra
+                fl: +dPitch + dRoll,
+                fr: +dPitch - dRoll,
+                rl: -dPitch + dRoll,
+                rr: -dPitch - dRoll
             };
 
-            // Trova la ruota più alta (valore massimo)
             const maxH = Math.max(relHeights.fl, relHeights.fr, relHeights.rl, relHeights.rr);
 
-            // Calcola quanto alzare ogni ruota rispetto alla più alta (che diventa 0,0 cm)
             const lifts = {
                 fl: stabilizeCm(Math.max(0, maxH - relHeights.fl)),
                 fr: stabilizeCm(Math.max(0, maxH - relHeights.fr)),
@@ -486,16 +624,15 @@
             };
 
             const maxLiftNeeded = Math.max(lifts.fl, lifts.fr, lifts.rl, lifts.rr);
-            const isLevel = (Math.abs(netPitch) <= 0.5 && Math.abs(netRoll) <= 0.5) || maxLiftNeeded <= DEADBAND_CM;
+            const isLevel = maxLiftNeeded <= LEVEL_TOLERANCE_CM;
 
-            // Aggiorna Banner Stato Generale
             if (isLevel) {
                 els.statusBanner.className = "rounded-2xl p-3.5 bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-between transition-colors duration-300";
                 els.statusIcon.className = "w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold text-lg";
                 els.statusIcon.textContent = "✓";
                 els.statusTitle.className = "text-sm font-extrabold text-emerald-300";
                 els.statusTitle.textContent = "IN BOLLA";
-                els.statusSubtitle.textContent = "Assetto ottimale per la sosta";
+                els.statusSubtitle.textContent = `Entro ${formatCm(LEVEL_TOLERANCE_CM)} di tolleranza`;
                 els.bubbleDot.style.backgroundColor = "#34d399";
             } else {
                 const isSevere = maxLiftNeeded > 11.2;
@@ -508,36 +645,58 @@
                 els.statusIcon.textContent = "!";
                 els.statusTitle.className = isSevere ? "text-sm font-extrabold text-rose-300" : "text-sm font-extrabold text-amber-300";
                 els.statusTitle.textContent = isSevere ? "PENDENZA ELEVATA" : "DA LIVELLARE";
-                els.statusSubtitle.textContent = `Rialzo max: ${maxLiftNeeded.toFixed(1).replace('.', ',')} cm`;
+                els.statusSubtitle.textContent = `Rialzo max: ${formatCm(maxLiftNeeded)}`;
                 els.bubbleDot.style.backgroundColor = isSevere ? "#fb7185" : "#fbbf24";
             }
 
-            // Aggiorna le 4 card ruote
+            const recs = {};
+
             ['fl', 'fr', 'rl', 'rr'].forEach(wheel => {
                 const cm = lifts[wheel];
                 const rec = getThuleRecommendation(wheel, cm);
+                recs[wheel] = rec;
+
+                const isMaxWheel = !isLevel && maxLiftNeeded > LEVEL_TOLERANCE_CM && Math.abs(cm - maxLiftNeeded) < 0.05;
                 const cardEl = document.getElementById(`card-${wheel}`);
                 const cmEl = document.getElementById(`cm-${wheel}`);
                 const stepEl = document.getElementById(`step-${wheel}`);
+                const resEl = document.getElementById(`res-${wheel}`);
                 const badgeEl = document.getElementById(`badge-${wheel}`);
+                const maxTagEl = document.getElementById(`max-tag-${wheel}`);
 
+                maxTagEl.classList.toggle('hidden', !isMaxWheel);
                 cmEl.innerHTML = `${cm.toFixed(1).replace('.', ',')} <span class="text-xs font-medium text-slate-400">cm</span>`;
                 stepEl.textContent = rec.label;
 
+                if (rec.level >= 1 && rec.level <= 3 && rec.residualCm !== null) {
+                    resEl.textContent = `residuo ${formatCm(rec.residualCm)}`;
+                    resEl.classList.remove('hidden');
+                } else {
+                    resEl.textContent = '';
+                    resEl.classList.add('hidden');
+                }
+
+                const alignClass = wheel.endsWith('r') ? 'text-right' : '';
+                const maxRingClass = isMaxWheel ? 'ring-2 ring-sky-400/80 shadow-lg shadow-sky-500/10' : '';
+
                 if (rec.level === 0) {
-                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 ${wheel.endsWith('r') ? 'text-right' : ''} transition-all`;
+                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 ${alignClass} ${maxRingClass} transition-all`;
                     stepEl.className = "mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400";
                     badgeEl.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
                 } else if (rec.level <= 3) {
-                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-900 border border-amber-500/50 ${wheel.endsWith('r') ? 'text-right' : ''} transition-all`;
+                    const borderColor = isMaxWheel ? 'border-sky-400/80' : 'border-amber-500/50';
+                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-900 border ${borderColor} ${alignClass} ${maxRingClass} transition-all`;
                     stepEl.className = "mt-1.5 inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300";
                     badgeEl.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
                 } else {
-                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-900 border border-rose-500/60 ${wheel.endsWith('r') ? 'text-right' : ''} transition-all`;
+                    const borderColor = isMaxWheel ? 'border-sky-400/80' : 'border-rose-500/60';
+                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-900 border ${borderColor} ${alignClass} ${maxRingClass} transition-all`;
                     stepEl.className = "mt-1.5 inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300";
                     badgeEl.className = "w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping";
                 }
             });
+
+            updateGuidancePanel(lifts, recs, maxLiftNeeded, isLevel);
         }
 
         /**
