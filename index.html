@@ -274,27 +274,32 @@
          * Stato globale dell'applicazione
          */
         const state = {
-            wheelbase: 375,      // Passo in cm
-            trackWidth: 175,     // Carreggiata in cm
-            offsetPitch: 0,      // Offset calibrazione beccheggio (gradi)
-            offsetRoll: 0,       // Offset calibrazione rollio (gradi)
-            rawPitch: 0,         // Ultima lettura grezza beccheggio (gradi)
-            rawRoll: 0,          // Ultima lettura grezza rollio (gradi)
-            smoothPitch: 0,      // Lettura filtrata (low-pass)
-            smoothRoll: 0,       // Lettura filtrata (low-pass)
+            wheelbase: 375,         // Passo in cm
+            trackWidth: 175,        // Carreggiata in cm
+            offsetPitch: 0,         // Offset calibrazione beccheggio (gradi)
+            offsetRoll: 0,          // Offset calibrazione rollio (gradi)
+            rawPitch: 0,            // Ultima lettura grezza beccheggio (gradi)
+            rawRoll: 0,             // Ultima lettura grezza rollio (gradi)
+            smoothPitch: 0,         // Lettura filtrata (low-pass)
+            smoothRoll: 0,          // Lettura filtrata (low-pass)
+            hasFirstSample: false,  // Inizializzazione filtro al primo dato valido
+            isCalibrating: false,   // Calibrazione mediata in corso
+            calibSamples: [],       // Campioni raccolti durante la calibrazione
+            wheelSteps: {           // Ultimo gradino agganciato per isteresi
+                fl: 0,
+                fr: 0,
+                rl: 0,
+                rr: 0
+            },
             sensorsActive: false,
             simMode: false
         };
 
-        // Fattore di smorzamento filtro passa-basso (0.05 = molto fluido, 0.3 = reattivo)
-        const ALPHA = 0.15;
-
-        // Soglie cunei Thule Levelers (4.4 cm, 7.8 cm, 11.2 cm)
-        const THULE_STEPS = [
-            { name: "1° gradino (4,4 cm)", height: 4.4, min: 1.5, max: 6.1 },
-            { name: "2° gradino (7,8 cm)", height: 7.8, min: 6.1, max: 9.5 },
-            { name: "3° gradino (11,2 cm)", height: 11.2, min: 9.5, max: 12.8 }
-        ];
+        // Parametri stabilizzazione sensori e soglie cunei Thule (4,4 · 7,8 · 11,2 cm)
+        const ALPHA = 0.10;         // Fattore di smorzamento filtro passa-basso
+        const CALIB_TARGET = 20;    // Numero di campioni per la media di calibrazione
+        const DEADBAND_CM = 0.4;    // Zona morta (cm): sotto questo valore considera 0,0 cm
+        const HYSTERESIS_CM = 0.3;  // Isteresi (cm) per evitare cambi gradino continui
 
         // Riferimenti DOM
         const els = {
@@ -323,6 +328,17 @@
             inputTrack: document.getElementById('input-track'),
             toast: document.getElementById('toast')
         };
+
+        const calibrateDefaultHtml = els.btnCalibrate.innerHTML;
+
+        function setCalibrateButtonBusy(busy) {
+            els.btnCalibrate.disabled = busy;
+            if (busy) {
+                els.btnCalibrate.textContent = 'Calibrazione...';
+            } else {
+                els.btnCalibrate.innerHTML = calibrateDefaultHtml;
+            }
+        }
 
         /**
          * Carica impostazioni e calibrazione da localStorage
@@ -373,22 +389,48 @@
         }
 
         /**
-         * Determina il gradino Thule consigliato dati i cm di rialzo necessari
+         * Stabilizza i centimetri applicando zona morta e arrotondamento al decimo
          */
-        function getThuleRecommendation(cm) {
-            if (cm < 1.5) {
+        function stabilizeCm(rawCm) {
+            if (rawCm <= DEADBAND_CM) return 0;
+            return Math.round(rawCm * 10) / 10;
+        }
+
+        /**
+         * Determina il gradino Thule consigliato con isteresi per evitare cambi continui
+         */
+        function getThuleRecommendation(wheel, cm) {
+            if (cm <= DEADBAND_CM) {
+                state.wheelSteps[wheel] = 0;
                 return { label: "A terra", level: 0 };
             }
-            if (cm < 6.1) {
-                return { label: "1° gradino (4,4 cm)", level: 1 };
+
+            const thresholds = [
+                { level: 1, label: "1° gradino (4,4 cm)",  enterAt: 1.5,  exitBelow: 1.5 - HYSTERESIS_CM },
+                { level: 2, label: "2° gradino (7,8 cm)",  enterAt: 6.1,  exitBelow: 6.1 - HYSTERESIS_CM },
+                { level: 3, label: "3° gradino (11,2 cm)", enterAt: 9.5,  exitBelow: 9.5 - HYSTERESIS_CM },
+                { level: 4, label: "Oltre 11,2 cm",        enterAt: 12.9, exitBelow: 12.9 - HYSTERESIS_CM }
+            ];
+
+            let current = state.wheelSteps[wheel];
+
+            if (current > 0) {
+                const activeDef = thresholds.find(t => t.level === current);
+                if (activeDef && cm < activeDef.exitBelow) {
+                    current = 0;
+                }
             }
-            if (cm < 9.5) {
-                return { label: "2° gradino (7,8 cm)", level: 2 };
+
+            let chosen = thresholds[0];
+            for (const t of thresholds) {
+                const req = (t.level === current) ? (t.enterAt - HYSTERESIS_CM) : t.enterAt;
+                if (cm >= req) {
+                    chosen = t;
+                }
             }
-            if (cm <= 12.8) {
-                return { label: "3° gradino (11,2 cm)", level: 3 };
-            }
-            return { label: "Oltre 11,2 cm", level: 4 };
+
+            state.wheelSteps[wheel] = chosen.level;
+            return { label: chosen.label, level: chosen.level };
         }
 
         /**
@@ -435,16 +477,16 @@
             // Trova la ruota più alta (valore massimo)
             const maxH = Math.max(relHeights.fl, relHeights.fr, relHeights.rl, relHeights.rr);
 
-            // Calcola quanto alzare ogni ruota rispetto alla più alta (che diventa 0.0 cm)
+            // Calcola quanto alzare ogni ruota rispetto alla più alta (che diventa 0,0 cm)
             const lifts = {
-                fl: Math.max(0, maxH - relHeights.fl),
-                fr: Math.max(0, maxH - relHeights.fr),
-                rl: Math.max(0, maxH - relHeights.rl),
-                rr: Math.max(0, maxH - relHeights.rr)
+                fl: stabilizeCm(Math.max(0, maxH - relHeights.fl)),
+                fr: stabilizeCm(Math.max(0, maxH - relHeights.fr)),
+                rl: stabilizeCm(Math.max(0, maxH - relHeights.rl)),
+                rr: stabilizeCm(Math.max(0, maxH - relHeights.rr))
             };
 
             const maxLiftNeeded = Math.max(lifts.fl, lifts.fr, lifts.rl, lifts.rr);
-            const isLevel = (Math.abs(netPitch) <= 0.5 && Math.abs(netRoll) <= 0.5) || maxLiftNeeded < 1.5;
+            const isLevel = (Math.abs(netPitch) <= 0.5 && Math.abs(netRoll) <= 0.5) || maxLiftNeeded <= DEADBAND_CM;
 
             // Aggiorna Banner Stato Generale
             if (isLevel) {
@@ -454,7 +496,7 @@
                 els.statusTitle.className = "text-sm font-extrabold text-emerald-300";
                 els.statusTitle.textContent = "IN BOLLA";
                 els.statusSubtitle.textContent = "Assetto ottimale per la sosta";
-                els.bubbleDot.style.backgroundColor = "#34d399"; // emerald-400
+                els.bubbleDot.style.backgroundColor = "#34d399";
             } else {
                 const isSevere = maxLiftNeeded > 11.2;
                 els.statusBanner.className = isSevere
@@ -473,7 +515,7 @@
             // Aggiorna le 4 card ruote
             ['fl', 'fr', 'rl', 'rr'].forEach(wheel => {
                 const cm = lifts[wheel];
-                const rec = getThuleRecommendation(cm);
+                const rec = getThuleRecommendation(wheel, cm);
                 const cardEl = document.getElementById(`card-${wheel}`);
                 const cmEl = document.getElementById(`cm-${wheel}`);
                 const stepEl = document.getElementById(`step-${wheel}`);
@@ -505,15 +547,36 @@
             if (state.simMode) return;
             if (event.beta === null || event.gamma === null) return;
 
-            // Su telefono appoggiato di piatto:
-            // beta = inclinazione fronte/retro (-180 a 180)
-            // gamma = inclinazione destra/sinistra (-90 a 90)
             state.rawPitch = event.beta;
             state.rawRoll = event.gamma;
 
-            // Filtro passa-basso per stabilizzare i micro-tremolii
-            state.smoothPitch = state.smoothPitch + ALPHA * (state.rawPitch - state.smoothPitch);
-            state.smoothRoll = state.smoothRoll + ALPHA * (state.rawRoll - state.smoothRoll);
+            if (!state.hasFirstSample) {
+                state.smoothPitch = state.rawPitch;
+                state.smoothRoll = state.rawRoll;
+                state.hasFirstSample = true;
+            } else {
+                state.smoothPitch = state.smoothPitch + ALPHA * (state.rawPitch - state.smoothPitch);
+                state.smoothRoll = state.smoothRoll + ALPHA * (state.rawRoll - state.smoothRoll);
+            }
+
+            if (state.isCalibrating) {
+                state.calibSamples.push({ pitch: state.smoothPitch, roll: state.smoothRoll });
+                if (state.calibSamples.length >= CALIB_TARGET) {
+                    const sum = state.calibSamples.reduce(
+                        (acc, s) => ({ pitch: acc.pitch + s.pitch, roll: acc.roll + s.roll }),
+                        { pitch: 0, roll: 0 }
+                    );
+                    state.offsetPitch = sum.pitch / state.calibSamples.length;
+                    state.offsetRoll = sum.roll / state.calibSamples.length;
+                    state.isCalibrating = false;
+                    state.calibSamples = [];
+                    setCalibrateButtonBusy(false);
+                    saveStorage();
+                    updateCalculations(state.smoothPitch, state.smoothRoll);
+                    showToast(`Punto Zero calibrato su ${CALIB_TARGET} letture!`);
+                }
+                return;
+            }
 
             updateCalculations(state.smoothPitch, state.smoothRoll);
         }
@@ -531,6 +594,7 @@
                     }
                 }
 
+                state.hasFirstSample = false;
                 window.addEventListener('deviceorientation', handleOrientation, true);
                 state.sensorsActive = true;
                 els.sensorCtaBox.classList.add('hidden');
@@ -545,23 +609,32 @@
 
         els.btnStartSensors.addEventListener('click', startSensors);
 
-        // Calibra Zero (compensa sporgenza fotocamere e piano non perfetto)
+        // Calibra Zero mediato (compensa sporgenza fotocamere e piano non perfetto)
         els.btnCalibrate.addEventListener('click', () => {
             if (state.simMode) {
                 state.offsetPitch = Number(els.simPitch.value);
                 state.offsetRoll = Number(els.simRoll.value);
                 updateCalculations(state.offsetPitch, state.offsetRoll);
-            } else {
-                state.offsetPitch = state.smoothPitch;
-                state.offsetRoll = state.smoothRoll;
-                updateCalculations(state.smoothPitch, state.smoothRoll);
+                saveStorage();
+                showToast('Punto Zero salvato in memoria!');
+                return;
             }
-            saveStorage();
-            showToast('Punto Zero salvato in memoria!');
+
+            if (!state.sensorsActive) {
+                showToast('Prima avvia i sensori iPhone');
+                return;
+            }
+
+            state.isCalibrating = true;
+            state.calibSamples = [];
+            setCalibrateButtonBusy(true);
         });
 
         // Reset Zero
         els.btnResetZero.addEventListener('click', () => {
+            state.isCalibrating = false;
+            state.calibSamples = [];
+            setCalibrateButtonBusy(false);
             state.offsetPitch = 0;
             state.offsetRoll = 0;
             saveStorage();
@@ -576,62 +649,84 @@
         // Toggle Modalità Simulazione
         els.toggleSim.addEventListener('change', (e) => {
             state.simMode = e.target.checked;
+            state.isCalibrating = false;
+            state.calibSamples = [];
+            setCalibrateButtonBusy(false);
+
             if (state.simMode) {
                 els.simControls.classList.remove('hidden');
-                els.sensorCtaBox.classList.add('hidden');
-                updateCalculations(Number(els.simPitch.value), Number(els.simRoll.value));
-                showToast('Modalità Test attiva');
+                const p = Number(els.simPitch.value);
+                const r = Number(els.simRoll.value);
+                els.simPitchVal.textContent = `${p >= 0 ? '+' : ''}${p.toFixed(1)}°`;
+                els.simRollVal.textContent = `${r >= 0 ? '+' : ''}${r.toFixed(1)}°`;
+                updateCalculations(p, r);
             } else {
                 els.simControls.classList.add('hidden');
-                if (!state.sensorsActive) {
-                    els.sensorCtaBox.classList.remove('hidden');
+                if (state.sensorsActive) {
+                    updateCalculations(state.smoothPitch, state.smoothRoll);
                 }
-                updateCalculations(state.smoothPitch, state.smoothRoll);
             }
         });
 
-        // Sliders Simulazione
-        function onSimInput() {
-            const p = Number(els.simPitch.value);
-            const r = Number(els.simRoll.value);
-            els.simPitchVal.textContent = `${p >= 0 ? '+' : ''}${p.toFixed(1)}°`;
-            els.simRollVal.textContent = `${r >= 0 ? '+' : ''}${r.toFixed(1)}°`;
+        // Slider Simulazione
+        els.simPitch.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            els.simPitchVal.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(1)}°`;
             if (state.simMode) {
-                updateCalculations(p, r);
+                updateCalculations(val, Number(els.simRoll.value));
             }
-        }
-        els.simPitch.addEventListener('input', onSimInput);
-        els.simRoll.addEventListener('input', onSimInput);
+        });
 
-        // Modale Impostazioni Veicolo
+        els.simRoll.addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            els.simRollVal.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(1)}°`;
+            if (state.simMode) {
+                updateCalculations(Number(els.simPitch.value), val);
+            }
+        });
+
+        // Modale Impostazioni
         els.btnSettings.addEventListener('click', () => {
+            els.inputWheelbase.value = state.wheelbase;
+            els.inputTrack.value = state.trackWidth;
             els.modalSettings.classList.remove('hidden');
         });
+
         els.btnCloseSettings.addEventListener('click', () => {
             els.modalSettings.classList.add('hidden');
         });
+
+        els.modalSettings.addEventListener('click', (e) => {
+            if (e.target === els.modalSettings) {
+                els.modalSettings.classList.add('hidden');
+            }
+        });
+
         els.btnSaveSettings.addEventListener('click', () => {
             const wb = Number(els.inputWheelbase.value);
             const tr = Number(els.inputTrack.value);
-            if (wb >= 200 && wb <= 600 && tr >= 120 && tr <= 250) {
-                state.wheelbase = wb;
-                state.trackWidth = tr;
-                saveStorage();
-                els.modalSettings.classList.add('hidden');
-                showToast(`Misure salvate: ${wb} × ${tr} cm`);
-                if (state.simMode) {
-                    onSimInput();
-                } else {
-                    updateCalculations(state.smoothPitch, state.smoothRoll);
-                }
-            } else {
-                showToast('Inserisci misure valide in cm');
+
+            if (!wb || wb < 150 || wb > 700 || !tr || tr < 100 || tr > 300) {
+                showToast('Controlla passo e carreggiata (in cm)');
+                return;
             }
+
+            state.wheelbase = wb;
+            state.trackWidth = tr;
+            saveStorage();
+            els.modalSettings.classList.add('hidden');
+
+            if (state.simMode) {
+                updateCalculations(Number(els.simPitch.value), Number(els.simRoll.value));
+            } else if (state.sensorsActive) {
+                updateCalculations(state.smoothPitch, state.smoothRoll);
+            }
+            showToast('Misure camper salvate!');
         });
 
         // Inizializzazione all'avvio
         loadStorage();
-        updateCalculations(0, 0);
+        updateCalculations(state.offsetPitch, state.offsetRoll);
     </script>
 </body>
 </html>
