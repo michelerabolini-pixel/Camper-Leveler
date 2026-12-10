@@ -236,8 +236,14 @@
         </section>
     </main>
 
-    <!-- Controlli Calibrazione & Modalità Test -->
+    <!-- Controlli Blocco Misura, Calibrazione & Modalità Test -->
     <footer class="space-y-2.5 pt-2">
+
+        <!-- Blocca misura: media su qualche secondo e congela il risultato -->
+        <button id="btn-freeze" class="w-full py-3.5 px-3 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 text-sm font-bold shadow-lg shadow-sky-500/20 transition">
+            Blocca misura (3 s)
+        </button>
+
         <div class="grid grid-cols-3 gap-2">
             <button id="btn-calibrate" class="col-span-2 py-3 px-3 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-xs font-bold text-white flex items-center justify-center gap-1.5 transition">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -330,20 +336,30 @@
             smoothRoll: 0,          // Lettura filtrata (low-pass)
             hasFirstSample: false,  // Inizializzazione filtro al primo dato valido
             isCalibrating: false,   // Calibrazione mediata in corso
-            calibSamples: [],       // Campioni raccolti durante la calibrazione
+            calibSamples: [],       // Campioni grezzi raccolti durante la calibrazione
             wheelSteps: {           // Ultimo gradino agganciato per isteresi
                 fl: 0,
                 fr: 0,
                 rl: 0,
                 rr: 0
             },
+            freeze: {               // Blocco misura (media su FREEZE_MS e congelamento)
+                collecting: false,  // Sto raccogliendo campioni
+                active: false,      // Misura congelata
+                start: 0,           // Istante di inizio raccolta
+                samples: [],        // Campioni grezzi {p, r}
+                pitch: 0,           // Beccheggio medio congelato (gradi)
+                roll: 0             // Rollio medio congelato (gradi)
+            },
             sensorsActive: false,
             simMode: false
         };
 
         // Parametri stabilizzazione sensori e soglie cunei Thule (4,4 · 7,8 · 11,2 cm)
-        const ALPHA = 0.10;             // Fattore di smorzamento filtro passa-basso
-        const CALIB_TARGET = 20;        // Numero di campioni per la media di calibrazione
+        const ALPHA = 0.03;             // Fattore di smorzamento filtro passa-basso (più basso = più stabile)
+        const CALIB_TARGET = 180;       // Campioni per la media di calibrazione (~3 s a 60 Hz)
+        const FREEZE_MS = 3000;         // Durata della media per "Blocca misura" (ms)
+        const FREEZE_MAX_SPREAD = 0.15; // Deviazione standard massima (gradi) oltre cui la misura è "instabile"
         const DEADBAND_CM = 0.4;        // Zona morta (cm): sotto questo valore considera 0,0 cm
         const HYSTERESIS_CM = 0.3;      // Isteresi (cm) per evitare cambi gradino continui
         const LEVEL_TOLERANCE_CM = 2.0; // Soglia massima (cm) per considerare il camper "IN BOLLA"
@@ -363,6 +379,7 @@
             deltaLateral: document.getElementById('delta-lateral'),
             deltaLongitudinal: document.getElementById('delta-longitudinal'),
             guidanceAdviceBox: document.getElementById('guidance-advice-box'),
+            btnFreeze: document.getElementById('btn-freeze'),
             btnCalibrate: document.getElementById('btn-calibrate'),
             btnResetZero: document.getElementById('btn-reset-zero'),
             toggleSim: document.getElementById('toggle-sim'),
@@ -382,6 +399,11 @@
 
         const calibrateDefaultHtml = els.btnCalibrate.innerHTML;
 
+        const FREEZE_BTN_BASE = "w-full py-3.5 px-3 rounded-2xl active:scale-[0.98] text-sm font-bold transition";
+        const FREEZE_BTN_IDLE = `${FREEZE_BTN_BASE} bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-lg shadow-sky-500/20`;
+        const FREEZE_BTN_BUSY = `${FREEZE_BTN_BASE} bg-slate-800 border border-sky-500/60 text-sky-300`;
+        const FREEZE_BTN_LOCKED = `${FREEZE_BTN_BASE} bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20`;
+
         /**
          * Formatta un valore numerico in centimetri con virgola italiana
          */
@@ -392,12 +414,44 @@
         /**
          * Aggiorna lo stato visivo del pulsante di calibrazione durante la media
          */
-        function setCalibrateButtonBusy(busy) {
+        function setCalibrateButtonBusy(busy, label) {
             els.btnCalibrate.disabled = busy;
             if (busy) {
-                els.btnCalibrate.textContent = 'Calibrazione...';
+                els.btnCalibrate.textContent = label || 'Calibrazione...';
             } else {
                 els.btnCalibrate.innerHTML = calibrateDefaultHtml;
+            }
+        }
+
+        /**
+         * Riporta il pulsante "Blocca misura" allo stato iniziale
+         */
+        function setFreezeButtonIdle() {
+            els.btnFreeze.className = FREEZE_BTN_IDLE;
+            els.btnFreeze.textContent = `Blocca misura (${FREEZE_MS / 1000} s)`;
+        }
+
+        /**
+         * Annulla blocco misura (sia raccolta in corso sia misura congelata)
+         */
+        function cancelFreeze() {
+            state.freeze.collecting = false;
+            state.freeze.active = false;
+            state.freeze.samples = [];
+            state.hasFirstSample = false; // il filtro riparte dalla prossima lettura live
+            setFreezeButtonIdle();
+        }
+
+        /**
+         * Ricalcola la vista con la sorgente corrente (simulazione, misura bloccata o live)
+         */
+        function refreshView() {
+            if (state.simMode) {
+                updateCalculations(Number(els.simPitch.value), Number(els.simRoll.value));
+            } else if (state.freeze.active) {
+                updateCalculations(state.freeze.pitch, state.freeze.roll);
+            } else {
+                updateCalculations(state.smoothPitch, state.smoothRoll);
             }
         }
 
@@ -649,6 +703,11 @@
                 els.bubbleDot.style.backgroundColor = isSevere ? "#fb7185" : "#fbbf24";
             }
 
+            // Quando la misura è bloccata lo segnala nel sottotitolo
+            if (state.freeze.active && !state.simMode) {
+                els.statusSubtitle.textContent += ' · misura fissata';
+            }
+
             const recs = {};
 
             ['fl', 'fr', 'rl', 'rr'].forEach(wheel => {
@@ -700,11 +759,42 @@
         }
 
         /**
+         * Termina la raccolta del blocco misura: calcola media e deviazione standard e congela
+         */
+        function finishFreeze() {
+            const s = state.freeze.samples;
+            const n = s.length;
+            const mean = k => s.reduce((a, x) => a + x[k], 0) / n;
+            const std = (k, m) => Math.sqrt(s.reduce((a, x) => a + (x[k] - m) ** 2, 0) / n);
+
+            const mp = mean('p');
+            const mr = mean('r');
+            const spread = Math.max(std('p', mp), std('r', mr));
+
+            state.freeze.collecting = false;
+            state.freeze.active = true;
+            state.freeze.pitch = mp;
+            state.freeze.roll = mr;
+            state.freeze.samples = [];
+
+            els.btnFreeze.className = FREEZE_BTN_LOCKED;
+            els.btnFreeze.textContent = 'Sblocca (misura fissata)';
+            updateCalculations(mp, mr);
+
+            showToast(spread > FREEZE_MAX_SPREAD
+                ? 'Camper instabile durante la misura: riprova da fermo'
+                : 'Misura fissata');
+        }
+
+        /**
          * Gestore evento DeviceOrientation (iOS & Android)
          */
         function handleOrientation(event) {
             if (state.simMode) return;
             if (event.beta === null || event.gamma === null) return;
+
+            // Misura congelata: ignora le letture live
+            if (state.freeze.active) return;
 
             state.rawPitch = event.beta;
             state.rawRoll = event.gamma;
@@ -718,23 +808,38 @@
                 state.smoothRoll = state.smoothRoll + ALPHA * (state.rawRoll - state.smoothRoll);
             }
 
+            // Calibrazione mediata (usa letture grezze: la media non è alterata dal ritardo del filtro)
             if (state.isCalibrating) {
-                state.calibSamples.push({ pitch: state.smoothPitch, roll: state.smoothRoll });
-                if (state.calibSamples.length >= CALIB_TARGET) {
+                state.calibSamples.push({ pitch: state.rawPitch, roll: state.rawRoll });
+                const n = state.calibSamples.length;
+                setCalibrateButtonBusy(true, `Calibrazione... ${Math.round((n / CALIB_TARGET) * 100)}%`);
+
+                if (n >= CALIB_TARGET) {
                     const sum = state.calibSamples.reduce(
                         (acc, s) => ({ pitch: acc.pitch + s.pitch, roll: acc.roll + s.roll }),
                         { pitch: 0, roll: 0 }
                     );
-                    state.offsetPitch = sum.pitch / state.calibSamples.length;
-                    state.offsetRoll = sum.roll / state.calibSamples.length;
+                    state.offsetPitch = sum.pitch / n;
+                    state.offsetRoll = sum.roll / n;
                     state.isCalibrating = false;
                     state.calibSamples = [];
                     setCalibrateButtonBusy(false);
                     saveStorage();
                     updateCalculations(state.smoothPitch, state.smoothRoll);
-                    showToast(`Punto Zero calibrato su ${CALIB_TARGET} letture!`);
+                    showToast(`Punto Zero calibrato su ${n} letture!`);
                 }
                 return;
+            }
+
+            // Raccolta campioni per il blocco misura (la vista resta live durante la raccolta)
+            if (state.freeze.collecting) {
+                state.freeze.samples.push({ p: state.rawPitch, r: state.rawRoll });
+                const left = Math.max(0, FREEZE_MS - (performance.now() - state.freeze.start));
+                if (left === 0) {
+                    finishFreeze();
+                    return;
+                }
+                els.btnFreeze.textContent = `Misuro... ${(left / 1000).toFixed(1)} s`;
             }
 
             updateCalculations(state.smoothPitch, state.smoothRoll);
@@ -768,6 +873,35 @@
 
         els.btnStartSensors.addEventListener('click', startSensors);
 
+        // Blocca misura / Sblocca
+        els.btnFreeze.addEventListener('click', () => {
+            // Sblocca (o annulla la raccolta in corso)
+            if (state.freeze.active || state.freeze.collecting) {
+                cancelFreeze();
+                refreshView();
+                return;
+            }
+
+            if (state.simMode) {
+                showToast('In simulazione i valori sono già fissi');
+                return;
+            }
+            if (!state.sensorsActive) {
+                showToast('Prima avvia i sensori iPhone');
+                return;
+            }
+            if (state.isCalibrating) {
+                showToast('Attendi la fine della calibrazione');
+                return;
+            }
+
+            state.freeze.collecting = true;
+            state.freeze.samples = [];
+            state.freeze.start = performance.now();
+            els.btnFreeze.className = FREEZE_BTN_BUSY;
+            els.btnFreeze.textContent = `Misuro... ${(FREEZE_MS / 1000).toFixed(1)} s`;
+        });
+
         // Calibra Zero mediato (compensa sporgenza fotocamere e piano non perfetto)
         els.btnCalibrate.addEventListener('click', () => {
             if (state.simMode) {
@@ -784,9 +918,14 @@
                 return;
             }
 
+            if (state.freeze.active || state.freeze.collecting) {
+                showToast('Sblocca la misura prima di calibrare');
+                return;
+            }
+
             state.isCalibrating = true;
             state.calibSamples = [];
-            setCalibrateButtonBusy(true);
+            setCalibrateButtonBusy(true, 'Calibrazione... 0%');
         });
 
         // Reset Zero
@@ -797,11 +936,7 @@
             state.offsetPitch = 0;
             state.offsetRoll = 0;
             saveStorage();
-            if (state.simMode) {
-                updateCalculations(Number(els.simPitch.value), Number(els.simRoll.value));
-            } else {
-                updateCalculations(state.smoothPitch, state.smoothRoll);
-            }
+            refreshView();
             showToast('Calibrazione azzerata');
         });
 
@@ -811,6 +946,9 @@
             state.isCalibrating = false;
             state.calibSamples = [];
             setCalibrateButtonBusy(false);
+
+            // La simulazione ha priorità: annulla qualsiasi blocco misura
+            cancelFreeze();
 
             if (state.simMode) {
                 els.simControls.classList.remove('hidden');
@@ -875,10 +1013,8 @@
             saveStorage();
             els.modalSettings.classList.add('hidden');
 
-            if (state.simMode) {
-                updateCalculations(Number(els.simPitch.value), Number(els.simRoll.value));
-            } else if (state.sensorsActive) {
-                updateCalculations(state.smoothPitch, state.smoothRoll);
+            if (state.simMode || state.sensorsActive) {
+                refreshView();
             }
             showToast('Misure camper salvate!');
         });
