@@ -363,6 +363,7 @@
         const DEADBAND_CM = 0.4;        // Zona morta (cm): sotto questo valore considera 0,0 cm
         const HYSTERESIS_CM = 0.3;      // Isteresi (cm) per evitare cambi gradino continui
         const LEVEL_TOLERANCE_CM = 2.0; // Soglia massima (cm) per considerare il camper "IN BOLLA"
+        const MAX_WEDGES = 2;           // Numero di cunei disponibili
 
         // Riferimenti DOM
         const els = {
@@ -403,6 +404,9 @@
         const FREEZE_BTN_IDLE = `${FREEZE_BTN_BASE} bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-lg shadow-sky-500/20`;
         const FREEZE_BTN_BUSY = `${FREEZE_BTN_BASE} bg-slate-800 border border-sky-500/60 text-sky-300`;
         const FREEZE_BTN_LOCKED = `${FREEZE_BTN_BASE} bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20`;
+
+        const WHEEL_KEYS = ['fl', 'fr', 'rl', 'rr'];
+        const WHEEL_LABELS = { fl: 'Ant. Sx', fr: 'Ant. Dx', rl: 'Post. Sx', rr: 'Post. Dx' };
 
         /**
          * Formatta un valore numerico in centimetri con virgola italiana
@@ -536,7 +540,8 @@
                 }
             }
 
-            let chosen = thresholds[0];
+            // Sotto la soglia del 1° gradino la ruota resta a terra (nessun cuneo)
+            let chosen = { level: 0, label: "A terra", stepHeight: 0 };
             for (const t of thresholds) {
                 const req = (t.level === current) ? (t.enterAt - HYSTERESIS_CM) : t.enterAt;
                 if (cm >= req) {
@@ -545,9 +550,11 @@
             }
 
             state.wheelSteps[wheel] = chosen.level;
-            const residualCm = chosen.stepHeight !== null
-                ? Math.round(Math.abs(chosen.stepHeight - cm) * 10) / 10
-                : null;
+            const residualCm = chosen.level === 0
+                ? 0
+                : (chosen.stepHeight !== null
+                    ? Math.round(Math.abs(chosen.stepHeight - cm) * 10) / 10
+                    : null);
 
             return {
                 label: chosen.label,
@@ -558,9 +565,10 @@
         }
 
         /**
-         * Aggiorna il pannello di guida pratica su diagnosi pendenza, delta assi, residuo e cunei
+         * Aggiorna il pannello di guida pratica: delta assi, tipo di pendenza e consiglio sui cunei
+         * (massimo MAX_WEDGES cunei; se ne servirebbero di più mostra "Impossibile livellare")
          */
-        function updateGuidancePanel(lifts, recs, maxLiftNeeded, isLevel) {
+        function updateGuidancePanel(lifts, recs, maxLiftNeeded, isLevel, isImpossible, wedgeWheels) {
             const leftAvg = (lifts.fl + lifts.rl) / 2;
             const rightAvg = (lifts.fr + lifts.rr) / 2;
             const frontAvg = (lifts.fl + lifts.fr) / 2;
@@ -572,7 +580,7 @@
             els.deltaLateral.textContent = formatCm(deltaLat);
             els.deltaLongitudinal.textContent = formatCm(deltaLong);
 
-            if (isLevel || maxLiftNeeded <= LEVEL_TOLERANCE_CM) {
+            if (isLevel) {
                 els.slopeTypeBadge.className = "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
                 els.slopeTypeBadge.textContent = "In bolla";
                 els.guidanceAdviceBox.className = "rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3 py-2.5 text-xs text-slate-300 leading-relaxed";
@@ -601,35 +609,39 @@
             els.slopeTypeBadge.className = badgeClass;
             els.slopeTypeBadge.textContent = slopeLabel;
 
-            const wheelLabels = { fl: 'Ant. Sx', fr: 'Ant. Dx', rl: 'Post. Sx', rr: 'Post. Dx' };
-            const activeResiduals = ['fl', 'fr', 'rl', 'rr']
-                .filter(k => recs[k].level >= 1 && recs[k].level <= 3 && recs[k].residualCm !== null)
-                .map(k => `${wheelLabels[k]}: residuo ${formatCm(recs[k].residualCm)}`);
+            // Servirebbero più cunei di quelli disponibili
+            if (isImpossible) {
+                els.guidanceAdviceBox.className = "rounded-2xl bg-rose-950/35 border border-rose-500/40 px-3 py-3 text-sm font-bold text-rose-200 leading-relaxed text-center";
+                els.guidanceAdviceBox.textContent = "Impossibile livellare il Camper. Spostarsi.";
+                return;
+            }
+
+            const activeResiduals = wedgeWheels
+                .filter(k => recs[k].level <= 3 && recs[k].residualCm !== null)
+                .map(k => `${WHEEL_LABELS[k]}: residuo ${formatCm(recs[k].residualCm)}`);
 
             const residualSummary = activeResiduals.length > 0
                 ? `<div class="mt-1.5 pt-1.5 border-t border-white/10 font-mono text-[11px] text-sky-300">Errore residuo stimato — ${activeResiduals.join(' · ')}</div>`
                 : '';
 
-            const frontDiffSteps = recs.fl.level !== recs.fr.level && (recs.fl.level > 0 || recs.fr.level > 0);
-            const rearDiffSteps = recs.rl.level !== recs.rr.level && (recs.rl.level > 0 || recs.rr.level > 0);
-
-            if (frontDiffSteps || rearDiffSteps) {
-                const axisName = frontDiffSteps && rearDiffSteps
-                    ? "sia sull'asse anteriore sia su quello posteriore"
-                    : (frontDiffSteps ? "sull'asse anteriore" : "sull'asse posteriore");
-
-                const higherWheelKey = ['fl', 'fr', 'rl', 'rr'].reduce((best, key) =>
-                    lifts[key] > lifts[best] ? key : best, 'fl');
-
-                els.guidanceAdviceBox.className = "rounded-2xl bg-amber-950/35 border border-amber-500/40 px-3 py-2.5 text-xs text-amber-100 leading-relaxed";
-                els.guidanceAdviceBox.innerHTML = `<strong class="text-amber-300">Attenzione asse disallineato (${axisName}):</strong> usare due cunei a gradini diversi sullo stesso asse altera l'assetto reale e può creare torsione su telaio e cellula. Usa il gradino massimo sulla ruota più bassa (<span class="font-semibold">${wheelLabels[higherWheelKey]}: ${formatCm(lifts[higherWheelKey])}</span>), evita gradini sfalsati a caso o sposta leggermente il mezzo cercando una pendenza più uniforme.${residualSummary}`;
-            } else if (maxLiftNeeded > 11.2) {
+            if (maxLiftNeeded > 11.2) {
                 els.guidanceAdviceBox.className = "rounded-2xl bg-rose-950/35 border border-rose-500/40 px-3 py-2.5 text-xs text-rose-100 leading-relaxed";
                 els.guidanceAdviceBox.innerHTML = `<strong class="text-rose-300">Dislivello oltre il 3° gradino (11,2 cm):</strong> valuta di spostare il camper in un punto meno inclinato o di usare basi d'appoggio piane e stabili sotto il cuneo.${residualSummary}`;
-            } else {
-                els.guidanceAdviceBox.className = "rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3 py-2.5 text-xs text-slate-300 leading-relaxed";
-                els.guidanceAdviceBox.innerHTML = `I gradini richiesti sulle coppie d'asse sono coerenti: posiziona i cunei partendo dalla ruota indicata come MAX, salendo con calma fino a raggiungere la bolla.${residualSummary}`;
+                return;
             }
+
+            // Consiglio di posizionamento: una riga per cuneo, dalla ruota che richiede più rialzo
+            const sorted = wedgeWheels.slice().sort((a, b) => lifts[b] - lifts[a]);
+            const title = sorted.length === 1 ? "Serve 1 cuneo" : `Servono ${sorted.length} cunei`;
+            const tail = sorted.length === 1
+                ? "Posizionalo e sali con calma fino a raggiungere la bolla."
+                : "Parti dalla ruota indicata come MAX e sali con calma fino a raggiungere la bolla.";
+            const rows = sorted.map(k =>
+                `<div class="flex items-center justify-between gap-2 py-0.5"><span class="font-semibold text-slate-100">${WHEEL_LABELS[k]}</span><span class="font-mono text-amber-300">${recs[k].label}</span></div>`
+            ).join('');
+
+            els.guidanceAdviceBox.className = "rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3 py-2.5 text-xs text-slate-300 leading-relaxed";
+            els.guidanceAdviceBox.innerHTML = `<div class="font-bold text-sky-300 mb-1">${title}</div>${rows}<div class="mt-1.5 text-slate-400">${tail}</div>${residualSummary}`;
         }
 
         /**
@@ -680,6 +692,21 @@
             const maxLiftNeeded = Math.max(lifts.fl, lifts.fr, lifts.rl, lifts.rr);
             const isLevel = maxLiftNeeded <= LEVEL_TOLERANCE_CM;
 
+            // Gradino consigliato per ogni ruota (in bolla: nessun cuneo necessario)
+            const recs = {};
+            WHEEL_KEYS.forEach(wheel => {
+                if (isLevel) {
+                    state.wheelSteps[wheel] = 0;
+                    recs[wheel] = { label: "A terra", level: 0, stepHeight: 0, residualCm: 0 };
+                } else {
+                    recs[wheel] = getThuleRecommendation(wheel, lifts[wheel]);
+                }
+            });
+
+            // Ruote che richiedono un cuneo; se sono più dei cunei disponibili non si può livellare
+            const wedgeWheels = WHEEL_KEYS.filter(w => recs[w].level >= 1);
+            const isImpossible = !isLevel && wedgeWheels.length > MAX_WEDGES;
+
             if (isLevel) {
                 els.statusBanner.className = "rounded-2xl p-3.5 bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-between transition-colors duration-300";
                 els.statusIcon.className = "w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold text-lg";
@@ -688,6 +715,14 @@
                 els.statusTitle.textContent = "IN BOLLA";
                 els.statusSubtitle.textContent = `Entro ${formatCm(LEVEL_TOLERANCE_CM)} di tolleranza`;
                 els.bubbleDot.style.backgroundColor = "#34d399";
+            } else if (isImpossible) {
+                els.statusBanner.className = "rounded-2xl p-3.5 bg-rose-950/60 border border-rose-500/40 flex items-center justify-between transition-colors duration-300";
+                els.statusIcon.className = "w-10 h-10 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-400 font-bold text-lg";
+                els.statusIcon.textContent = "✕";
+                els.statusTitle.className = "text-sm font-extrabold text-rose-300";
+                els.statusTitle.textContent = "IMPOSSIBILE LIVELLARE";
+                els.statusSubtitle.textContent = `Servirebbero ${wedgeWheels.length} cunei (ne hai ${MAX_WEDGES})`;
+                els.bubbleDot.style.backgroundColor = "#fb7185";
             } else {
                 const isSevere = maxLiftNeeded > 11.2;
                 els.statusBanner.className = isSevere
@@ -708,14 +743,13 @@
                 els.statusSubtitle.textContent += ' · misura fissata';
             }
 
-            const recs = {};
-
-            ['fl', 'fr', 'rl', 'rr'].forEach(wheel => {
+            WHEEL_KEYS.forEach(wheel => {
                 const cm = lifts[wheel];
-                const rec = getThuleRecommendation(wheel, cm);
-                recs[wheel] = rec;
+                const rec = recs[wheel];
 
-                const isMaxWheel = !isLevel && maxLiftNeeded > LEVEL_TOLERANCE_CM && Math.abs(cm - maxLiftNeeded) < 0.05;
+                // Il cuneo si mostra solo se serve e se il livellamento è possibile
+                const showWedge = rec.level >= 1 && !isImpossible;
+                const isMaxWheel = showWedge && Math.abs(cm - maxLiftNeeded) < 0.05;
                 const cardEl = document.getElementById(`card-${wheel}`);
                 const cmEl = document.getElementById(`cm-${wheel}`);
                 const stepEl = document.getElementById(`step-${wheel}`);
@@ -725,9 +759,9 @@
 
                 maxTagEl.classList.toggle('hidden', !isMaxWheel);
                 cmEl.innerHTML = `${cm.toFixed(1).replace('.', ',')} <span class="text-xs font-medium text-slate-400">cm</span>`;
-                stepEl.textContent = rec.label;
+                stepEl.textContent = (rec.level >= 1 && isImpossible) ? "—" : rec.label;
 
-                if (rec.level >= 1 && rec.level <= 3 && rec.residualCm !== null) {
+                if (showWedge && rec.level <= 3 && rec.residualCm !== null) {
                     resEl.textContent = `residuo ${formatCm(rec.residualCm)}`;
                     resEl.classList.remove('hidden');
                 } else {
@@ -742,6 +776,10 @@
                     cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-slate-800 ${alignClass} ${maxRingClass} transition-all`;
                     stepEl.className = "mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400";
                     badgeEl.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+                } else if (isImpossible) {
+                    cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-950/90 border border-rose-500/30 ${alignClass} transition-all`;
+                    stepEl.className = "mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-400";
+                    badgeEl.className = "w-2.5 h-2.5 rounded-full bg-rose-400";
                 } else if (rec.level <= 3) {
                     const borderColor = isMaxWheel ? 'border-sky-400/80' : 'border-amber-500/50';
                     cardEl.className = `relative z-10 rounded-2xl p-3 bg-slate-900 border ${borderColor} ${alignClass} ${maxRingClass} transition-all`;
@@ -755,7 +793,7 @@
                 }
             });
 
-            updateGuidancePanel(lifts, recs, maxLiftNeeded, isLevel);
+            updateGuidancePanel(lifts, recs, maxLiftNeeded, isLevel, isImpossible, wedgeWheels);
         }
 
         /**
